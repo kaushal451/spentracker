@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Shipping Lanes</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;600&display=swap');
+
+  :root {
+    --ocean: #020d1a;
+    --ocean-mid: #031628;
+    --ocean-light: #062540;
+    --gold: #c8922a;
+    --gold-light: #f0b942;
+    --red: #e03c2e;
+    --cyan: #00d4ff;
+    --green: #00e5a0;
+    --white: #e8f4f8;
+    --dim: #4a7a96;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--ocean);
+    color: var(--white);
+    font-family: 'IBM Plex Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 28px 40px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 1px solid rgba(0,212,255,0.12);
+  }
+
+  .title-block h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.2rem, 4vw, 3.8rem);
+    letter-spacing: 3px;
+    color: var(--white);
+    line-height: 1;
+  }
+
+  .title-block h1 span {
+    color: var(--cyan);
+  }
+
+  .title-block p {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  .stats-row {
+    display: flex;
+    gap: 32px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .stat {
+    text-align: right;
+  }
+
+  .stat .num {
+    font-size: 1.5rem;
+    font-weight: 500;
+    color: var(--gold-light);
+    display: block;
+  }
+
+  .stat .lbl {
+    font-size: 0.62rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+  }
+
+  .map-container {
+    position: relative;
+    width: 100%;
+    padding: 20px 40px 0;
+  }
+
+  svg#world-map {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Animated ship dots */
+  .ship-dot {
+    animation: travel linear infinite;
+  }
+
+  @keyframes pulse-ring {
+    0% { r: 5; opacity: 0.9; }
+    100% { r: 16; opacity: 0; }
+  }
+
+  .hotspot-pulse {
+    animation: pulse-ring 2s ease-out infinite;
+  }
+
+  .lane-traffic {
+    animation: dash-flow 3s linear infinite;
+  }
+
+  @keyframes dash-flow {
+    to { stroke-dashoffset: -60; }
+  }
+
+  .lane-traffic-slow {
+    animation: dash-flow 6s linear infinite;
+  }
+
+  .lane-traffic-fast {
+    animation: dash-flow 1.8s linear infinite;
+  }
+
+  /* Info panel */
+  .info-panel {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    padding: 16px 40px 28px;
+  }
+
+  .lane-card {
+    background: var(--ocean-mid);
+    border: 1px solid rgba(0,212,255,0.1);
+    border-top: 3px solid var(--cyan);
+    padding: 14px 16px;
+    cursor: default;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .lane-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(135deg, rgba(0,212,255,0.04), transparent);
+    pointer-events: none;
+  }
+
+  .lane-card.gold { border-top-color: var(--gold-light); }
+  .lane-card.red { border-top-color: var(--red); }
+  .lane-card.green { border-top-color: var(--green); }
+  .lane-card.orange { border-top-color: #ff8c42; }
+
+  .lane-card h3 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.0rem;
+    letter-spacing: 1.5px;
+    margin-bottom: 4px;
+  }
+
+  .lane-card .lane-sub {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .lane-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+  }
+
+  .lane-stat .key {
+    font-size: 0.65rem;
+    color: var(--dim);
+    font-family: 'IBM Plex Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .lane-stat .val {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--white);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .traffic-bar {
+    margin-top: 10px;
+    height: 4px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .traffic-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--cyan);
+    animation: bar-grow 1.5s ease-out forwards;
+    transform-origin: left;
+  }
+
+  .lane-card.gold .traffic-fill { background: var(--gold-light); }
+  .lane-card.red .traffic-fill { background: var(--red); }
+  .lane-card.green .traffic-fill { background: var(--green); }
+  .lane-card.orange .traffic-fill { background: #ff8c42; }
+
+  @keyframes bar-grow {
+    from { width: 0%; }
+  }
+
+  footer {
+    text-align: center;
+    padding: 12px 40px 20px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.62rem;
+    color: var(--dim);
+    letter-spacing: 1.5px;
+    border-top: 1px solid rgba(0,212,255,0.08);
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    background: rgba(3,22,40,0.97);
+    border: 1px solid var(--cyan);
+    padding: 10px 14px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    pointer-events: none;
+    display: none;
+    z-index: 100;
+    max-width: 200px;
+    line-height: 1.6;
+  }
+
+  .tooltip b {
+    display: block;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1rem;
+    letter-spacing: 1px;
+    color: var(--cyan);
+    margin-bottom: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>GLOBAL <span>SHIPPING</span> LANES</h1>
+    <p>Maritime Trade Routes &amp; Traffic Density — 2024</p>
+  </div>
+  <div class="stats-row">
+    <div class="stat"><span class="num">80%+</span><span class="lbl">World Trade by Volume</span></div>
+    <div class="stat"><span class="num">11B T</span><span class="lbl">Cargo Per Year</span></div>
+    <div class="stat"><span class="num">~90K</span><span class="lbl">Active Vessels</span></div>
+  </div>
+</header>
+
+<div class="map-container">
+<svg id="world-map" viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="oceanGrad" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#031e35"/>
+      <stop offset="100%" stop-color="#010c18"/>
+    </radialGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-strong">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <!-- Ship marker -->
+    <marker id="arrow-cyan" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#00d4ff" opacity="0.7"/>
+    </marker>
+  </defs>
+
+  <!-- Ocean background -->
+  <rect width="1000" height="500" fill="url(#oceanGrad)"/>
+
+  <!-- Grid lines (subtle) -->
+  <g stroke="rgba(0,100,150,0.08)" stroke-width="0.5">
+    <line x1="0" y1="125" x2="1000" y2="125"/>
+    <line x1="0" y1="250" x2="1000" y2="250"/>
+    <line x1="0" y1="375" x2="1000" y2="375"/>
+    <line x1="250" y1="0" x2="250" y2="500"/>
+    <line x1="500" y1="0" x2="500" y2="500"/>
+    <line x1="750" y1="0" x2="750" y2="500"/>
+  </g>
+
+  <!-- ===== CONTINENTS (simplified shapes) ===== -->
+  <g fill="#0d2e42" stroke="#0a2233" stroke-width="0.8">
+    <!-- North America -->
+    <path d="M30,60 L140,55 L160,80 L175,120 L170,160 L155,190 L140,200 L130,230 L115,235 L100,220 L85,240 L75,250 L60,245 L50,230 L55,200 L45,180 L30,160 L20,130 L25,90 Z"/>
+    <!-- Central America + Caribbean hint -->
+    <path d="M130,230 L150,245 L160,260 L145,265 L130,255 Z"/>
+    <!-- South America -->
+    <path d="M115,265 L170,260 L200,280 L215,310 L220,360 L210,400 L190,430 L165,440 L145,430 L128,400 L118,360 L110,320 L105,290 Z"/>
+    <!-- Europe -->
+    <path d="M430,55 L490,50 L510,65 L520,90 L505,110 L490,115 L470,110 L455,120 L440,115 L430,100 L425,80 Z"/>
+    <!-- Scandinavia hint -->
+    <path d="M462,38 L478,35 L490,50 L474,55 L460,52 Z"/>
+    <!-- UK hint -->
+    <path d="M416,65 L428,60 L432,75 L420,80 Z"/>
+    <!-- Africa -->
+    <path d="M430,135 L490,130 L520,145 L535,175 L540,220 L535,270 L525,320 L510,360 L490,390 L468,400 L448,390 L432,360 L420,310 L415,265 L418,215 L420,170 L425,150 Z"/>
+    <!-- Europe to Asia (Russia/Eurasia) -->
+    <path d="M490,50 L560,40 L650,35 L740,38 L810,42 L860,55 L900,65 L940,70 L970,80 L980,100 L960,115 L900,120 L840,115 L780,118 L720,115 L680,120 L650,115 L600,118 L560,115 L530,110 L510,110 L505,90 L510,65 Z"/>
+    <!-- Middle East -->
+    <path d="M530,140 L575,135 L600,145 L610,170 L595,185 L575,190 L555,185 L535,175 L528,160 Z"/>
+    <!-- Indian subcontinent -->
+    <path d="M590,155 L625,150 L645,165 L650,195 L640,220 L620,235 L600,230 L585,215 L580,190 Z"/>
+    <!-- Southeast Asia / Malay Peninsula -->
+    <path d="M680,170 L720,165 L740,175 L745,195 L730,210 L710,215 L695,205 L685,190 Z"/>
+    <path d="M718,210 L728,215 L724,235 L714,230 Z"/>
+    <!-- China/East Asia coast -->
+    <path d="M730,90 L790,85 L830,95 L845,115 L840,140 L820,155 L790,158 L760,150 L740,135 L730,115 Z"/>
+    <!-- Japan hint -->
+    <path d="M848,95 L862,90 L868,105 L858,115 L848,108 Z"/>
+    <!-- Australia -->
+    <path d="M750,310 L840,305 L890,320 L910,350 L905,390 L880,415 L840,425 L795,418 L760,398 L740,368 L738,338 Z"/>
+    <!-- Greenland -->
+    <path d="M230,20 L280,18 L295,35 L285,55 L260,60 L235,50 Z"/>
+  </g>
+
+  <!-- ===== SHIPPING LANES ===== -->
+
+  <!-- 1. STRAIT OF MALACCA (super dense) — cyan -->
+  <g filter="url(#glow)">
+    <path d="M650,230 Q670,240 685,248 Q700,255 715,258" stroke="#00d4ff" stroke-width="5" fill="none" opacity="0.15"/>
+    <path d="M650,230 Q670,240 685,248 Q700,255 715,258" stroke="#00d4ff" stroke-width="2.5" fill="none" stroke-dasharray="12,6" class="lane-traffic-fast" opacity="0.9"/>
+    <path d="M650,230 Q670,240 685,248 Q700,255 715,258" stroke="#00d4ff" stroke-width="1" fill="none" stroke-dasharray="6,10" class="lane-traffic" opacity="0.5" stroke-dashoffset="8"/>
+  </g>
+
+  <!-- 2. SUEZ CANAL approach — gold -->
+  <g filter="url(#glow)">
+    <path d="M510,175 Q520,180 530,182 Q535,183 540,183" stroke="#f0b942" stroke-width="4" fill="none" opacity="0.15"/>
+    <path d="M510,175 Q520,180 530,182 Q535,183 540,183" stroke="#f0b942" stroke-width="2" fill="none" stroke-dasharray="10,5" class="lane-traffic-fast" opacity="0.95"/>
+  </g>
+
+  <!-- 3. EUROPE—ASIA MAIN ROUTE (via Suez) -->
+  <g filter="url(#glow)">
+    <path d="M450,135 Q480,145 510,175 Q530,183 560,198 Q590,210 620,220 Q640,226 650,230" stroke="#f0b942" stroke-width="4" fill="none" opacity="0.1"/>
+    <path d="M450,135 Q480,145 510,175 Q530,183 560,198 Q590,210 620,220 Q640,226 650,230" stroke="#f0b942" stroke-width="2" fill="none" stroke-dasharray="12,5" class="lane-traffic" opacity="0.85"/>
+  </g>
+
+  <!-- 4. Europe to East Coast USA -->
+  <g filter="url(#glow)">
+    <path d="M430,100 Q350,105 280,140 Q220,165 190,210" stroke="#00e5a0" stroke-width="3" fill="none" opacity="0.1"/>
+    <path d="M430,100 Q350,105 280,140 Q220,165 190,210" stroke="#00e5a0" stroke-width="1.8" fill="none" stroke-dasharray="10,6" class="lane-traffic" opacity="0.8"/>
+  </g>
+
+  <!-- 5. ENGLISH CHANNEL — green/bright -->
+  <g filter="url(#glow)">
+    <path d="M416,90 Q430,93 445,98 Q455,102 462,106" stroke="#00e5a0" stroke-width="4" fill="none" opacity="0.2"/>
+    <path d="M416,90 Q430,93 445,98 Q455,102 462,106" stroke="#00e5a0" stroke-width="2.5" fill="none" stroke-dasharray="8,4" class="lane-traffic-fast" opacity="1"/>
+  </g>
+
+  <!-- 6. TRANS-PACIFIC (Asia → North America) — orange -->
+  <g filter="url(#glow)">
+    <path d="M820,140 Q870,160 920,175 Q960,188 990,195 M10,195 Q40,200 80,205 Q130,210 175,210" stroke="#ff8c42" stroke-width="4" fill="none" opacity="0.12"/>
+    <path d="M820,140 Q870,160 920,175 Q960,188 990,195 M10,195 Q40,200 80,205 Q130,210 175,210" stroke="#ff8c42" stroke-width="2" fill="none" stroke-dasharray="14,6" class="lane-traffic" opacity="0.85"/>
+    <!-- northern arc -->
+    <path d="M820,130 Q870,110 930,108 Q970,108 990,112 M10,115 Q50,118 100,130 Q145,145 175,170" stroke="#ff8c42" stroke-width="1.5" fill="none" stroke-dasharray="10,8" class="lane-traffic-slow" opacity="0.5"/>
+  </g>
+
+  <!-- 7. STRAIT OF HORMUZ — red -->
+  <g filter="url(#glow)">
+    <path d="M575,178 Q585,175 600,172 Q610,170 618,168" stroke="#e03c2e" stroke-width="4" fill="none" opacity="0.15"/>
+    <path d="M575,178 Q585,175 600,172 Q610,170 618,168" stroke="#e03c2e" stroke-width="2.5" fill="none" stroke-dasharray="10,5" class="lane-traffic-fast" opacity="0.95"/>
+  </g>
+
+  <!-- 8. Cape of Good Hope route (Africa bypass) -->
+  <g filter="url(#glow)">
+    <path d="M440,400 Q460,420 475,432 Q490,440 510,435 Q545,425 570,405 Q610,380 640,350 Q655,330 660,310 Q665,290 660,270 Q655,255 650,245" stroke="rgba(150,150,255,0.6)" stroke-width="1.5" fill="none" stroke-dasharray="8,8" class="lane-traffic-slow" opacity="0.6"/>
+  </g>
+
+  <!-- 9. Indian Ocean routes -->
+  <g filter="url(#glow)">
+    <path d="M560,198 Q570,230 575,260 Q580,290 570,310 Q555,330 540,345 Q520,360 500,370" stroke="#f0b942" stroke-width="1.5" fill="none" stroke-dasharray="8,6" class="lane-traffic-slow" opacity="0.5"/>
+    <path d="M650,230 Q640,260 630,285 Q615,310 595,325" stroke="#00d4ff" stroke-width="1.5" fill="none" stroke-dasharray="8,6" class="lane-traffic-slow" opacity="0.4"/>
+  </g>
+
+  <!-- 10. Asia → Australia -->
+  <g filter="url(#glow)">
+    <path d="M720,240 Q740,270 755,295 Q762,310 762,325" stroke="#ff8c42" stroke-width="1.5" fill="none" stroke-dasharray="8,7" class="lane-traffic-slow" opacity="0.55"/>
+  </g>
+
+  <!-- 11. Panama Canal hint -->
+  <g filter="url(#glow)">
+    <path d="M145,258 Q148,256 152,255 Q155,253 158,252" stroke="#00e5a0" stroke-width="3" fill="none" opacity="0.2"/>
+    <path d="M145,258 Q148,256 152,255 Q155,253 158,252" stroke="#00e5a0" stroke-width="2" fill="none" stroke-dasharray="6,3" class="lane-traffic-fast" opacity="0.9"/>
+  </g>
+
+  <!-- ===== HOTSPOT CIRCLES ===== -->
+  <!-- Malacca -->
+  <circle cx="700" cy="252" r="9" fill="none" stroke="#00d4ff" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="700" cy="252" r="4" fill="#00d4ff" opacity="0.9"/>
+  <circle cx="700" cy="252" r="4" fill="none" stroke="#00d4ff" stroke-width="1" class="hotspot-pulse"/>
+
+  <!-- Suez -->
+  <circle cx="528" cy="182" r="8" fill="none" stroke="#f0b942" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="528" cy="182" r="3.5" fill="#f0b942" opacity="0.9"/>
+  <circle cx="528" cy="182" r="3.5" fill="none" stroke="#f0b942" stroke-width="1" class="hotspot-pulse"/>
+
+  <!-- Hormuz -->
+  <circle cx="600" cy="172" r="8" fill="none" stroke="#e03c2e" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="600" cy="172" r="3.5" fill="#e03c2e" opacity="0.9"/>
+  <circle cx="600" cy="172" r="3.5" fill="none" stroke="#e03c2e" stroke-width="1" class="hotspot-pulse"/>
+
+  <!-- English Channel -->
+  <circle cx="435" cy="97" r="7" fill="none" stroke="#00e5a0" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="435" cy="97" r="3" fill="#00e5a0" opacity="0.9"/>
+  <circle cx="435" cy="97" r="3" fill="none" stroke="#00e5a0" stroke-width="1" class="hotspot-pulse"/>
+
+  <!-- Panama -->
+  <circle cx="150" cy="256" r="7" fill="none" stroke="#00e5a0" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="150" cy="256" r="3" fill="#00e5a0" opacity="0.9"/>
+  <circle cx="150" cy="256" r="3" fill="none" stroke="#00e5a0" stroke-width="1" class="hotspot-pulse"/>
+
+  <!-- Shanghai/East Asia Hub -->
+  <circle cx="800" cy="135" r="8" fill="none" stroke="#ff8c42" stroke-width="1.5" opacity="0.6"/>
+  <circle cx="800" cy="135" r="3.5" fill="#ff8c42" opacity="0.85"/>
+
+  <!-- ===== LABELS ===== -->
+  <g font-family="'IBM Plex Mono', monospace" text-anchor="middle">
+    <!-- Malacca -->
+    <text x="700" y="237" font-size="7.5" fill="#00d4ff" letter-spacing="1.5" font-weight="500">STRAIT OF MALACCA</text>
+    <text x="700" y="247" font-size="6" fill="rgba(0,212,255,0.55)" letter-spacing="1">80,000 vessels/yr</text>
+
+    <!-- Suez -->
+    <text x="528" y="167" font-size="7.5" fill="#f0b942" letter-spacing="1.5" font-weight="500">SUEZ CANAL</text>
+    <text x="528" y="177" font-size="6" fill="rgba(240,185,66,0.55)" letter-spacing="1">50 ships/day</text>
+
+    <!-- Hormuz -->
+    <text x="605" y="158" font-size="7.5" fill="#e03c2e" letter-spacing="1.5" font-weight="500">HORMUZ</text>
+    <text x="605" y="168" font-size="6" fill="rgba(224,60,46,0.55)" letter-spacing="1">21M bbl/day</text>
+
+    <!-- English Channel -->
+    <text x="428" y="82" font-size="7.5" fill="#00e5a0" letter-spacing="1.5" font-weight="500">ENGLISH CHANNEL</text>
+    <text x="428" y="92" font-size="6" fill="rgba(0,229,160,0.55)" letter-spacing="1">500 ships/day</text>
+
+    <!-- Trans-Pacific -->
+    <text x="500" y="188" font-size="7.5" fill="#ff8c42" letter-spacing="1.5" font-weight="500" opacity="0.85">TRANS-PACIFIC ROUTE</text>
+    <text x="500" y="198" font-size="6" fill="rgba(255,140,66,0.5)" letter-spacing="1">$2.5T trade/yr</text>
+
+    <!-- Panama -->
+    <text x="155" y="244" font-size="7.5" fill="#00e5a0" letter-spacing="1.5" font-weight="500">PANAMA CANAL</text>
+
+    <!-- Cape of Good Hope -->
+    <text x="475" y="450" font-size="7" fill="rgba(180,180,255,0.6)" letter-spacing="1">CAPE OF GOOD HOPE ROUTE</text>
+  </g>
+
+  <!-- Ocean labels -->
+  <g font-family="'IBM Plex Mono', monospace" fill="rgba(50,120,170,0.3)" font-size="11" letter-spacing="3" text-anchor="middle" font-weight="300">
+    <text x="500" y="390">INDIAN OCEAN</text>
+    <text x="100" y="300">ATLANTIC</text>
+    <text x="870" y="280">PACIFIC</text>
+    <text x="840" y="390">PACIFIC OCEAN</text>
+    <text x="200" y="390">SOUTH ATLANTIC</text>
+  </g>
+
+  <!-- Legend -->
+  <g transform="translate(20, 400)">
+    <rect width="165" height="80" rx="3" fill="rgba(3,22,40,0.85)" stroke="rgba(0,212,255,0.15)" stroke-width="1"/>
+    <text x="10" y="14" font-family="'IBM Plex Mono',monospace" font-size="7" fill="rgba(100,160,190,0.7)" letter-spacing="2">TRAFFIC DENSITY</text>
+    <g font-family="'IBM Plex Mono',monospace" font-size="8">
+      <line x1="10" y1="24" x2="35" y2="24" stroke="#00d4ff" stroke-width="2.5" stroke-dasharray="6,3"/>
+      <text x="42" y="27" fill="#e8f4f8">Malacca / Asia–Europe</text>
+      <line x1="10" y1="38" x2="35" y2="38" stroke="#f0b942" stroke-width="2" stroke-dasharray="6,3"/>
+      <text x="42" y="41" fill="#e8f4f8">Suez / Indian Ocean</text>
+      <line x1="10" y1="52" x2="35" y2="52" stroke="#e03c2e" stroke-width="2.5" stroke-dasharray="6,3"/>
+      <text x="42" y="55" fill="#e8f4f8">Hormuz (Oil)</text>
+      <line x1="10" y1="66" x2="35" y2="66" stroke="#00e5a0" stroke-width="2" stroke-dasharray="6,3"/>
+      <text x="42" y="69" fill="#e8f4f8">Atlantic / Channel</text>
+    </g>
+  </g>
+
+  <!-- North arrow -->
+  <g transform="translate(955, 28)">
+    <circle r="16" fill="rgba(3,22,40,0.8)" stroke="rgba(0,212,255,0.2)" stroke-width="1"/>
+    <text y="-4" font-family="'IBM Plex Mono',monospace" font-size="11" fill="#00d4ff" text-anchor="middle" font-weight="500">N</text>
+    <line x1="0" y1="-2" x2="0" y2="8" stroke="rgba(0,212,255,0.5)" stroke-width="1.5"/>
+  </g>
+</svg>
+</div>
+
+<!-- Info Cards -->
+<div class="info-panel">
+  <div class="lane-card">
+    <h3>Strait of Malacca</h3>
+    <span class="lane-sub">Indian Ocean → Pacific</span>
+    <div class="lane-stat"><span class="key">Vessels / Year</span><span class="val">80,000+</span></div>
+    <div class="lane-stat"><span class="key">World Trade</span><span class="val">25–30%</span></div>
+    <div class="lane-stat"><span class="key">Width (min)</span><span class="val">1.5 nmi</span></div>
+    <div class="traffic-bar"><div class="traffic-fill" style="width:98%"></div></div>
+  </div>
+
+  <div class="lane-card gold">
+    <h3>Suez Canal</h3>
+    <span class="lane-sub">Mediterranean → Red Sea</span>
+    <div class="lane-stat"><span class="key">Ships / Day</span><span class="val">~50</span></div>
+    <div class="lane-stat"><span class="key">World Trade</span><span class="val">12%</span></div>
+    <div class="lane-stat"><span class="key">Route Savings</span><span class="val">8 days</span></div>
+    <div class="traffic-bar"><div class="traffic-fill" style="width:85%"></div></div>
+  </div>
+
+  <div class="lane-card red">
+    <h3>Strait of Hormuz</h3>
+    <span class="lane-sub">Persian Gulf → Arabian Sea</span>
+    <div class="lane-stat"><span class="key">Oil / Day</span><span class="val">21M bbl</span></div>
+    <div class="lane-stat"><span class="key">Global Oil</span><span class="val">~20%</span></div>
+    <div class="lane-stat"><span class="key">Global LNG</span><span class="val">20%</span></div>
+    <div class="traffic-bar"><div class="traffic-fill" style="width:82%"></div></div>
+  </div>
+
+  <div class="lane-card green">
+    <h3>English Channel</h3>
+    <span class="lane-sub">North Sea → Atlantic</span>
+    <div class="lane-stat"><span class="key">Ships / Day</span><span class="val">500+</span></div>
+    <div class="lane-stat"><span class="key">Busiest Lane</span><span class="val">By count</span></div>
+    <div class="lane-stat"><span class="key">Connects</span><span class="val">UK + EU</span></div>
+    <div class="traffic-bar"><div class="traffic-fill" style="width:93%"></div></div>
+  </div>
+
+  <div class="lane-card orange">
+    <h3>Trans-Pacific Route</h3>
+    <span class="lane-sub">East Asia → North America</span>
+    <div class="lane-stat"><span class="key">Trade / Year</span><span class="val">$2.5T+</span></div>
+    <div class="lane-stat"><span class="key">Key Ports</span><span class="val">LA / Shanghai</span></div>
+    <div class="lane-stat"><span class="key">Cargo Type</span><span class="val">Electronics</span></div>
+    <div class="traffic-bar"><div class="traffic-fill" style="width:88%"></div></div>
+  </div>
+</div>
+
+<footer>
+  DATA REFERENCE: IMO · ICS · UNCTAD · US EIA &nbsp;|&nbsp; VISUALIZATION: GLOBAL MARITIME TRADE ROUTES
+</footer>
+
+<div class="tooltip" id="tooltip"></div>
+
+</body>
+</html>
